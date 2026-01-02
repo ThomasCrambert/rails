@@ -17,7 +17,20 @@ module ActiveRecord
 
       def drop
         establish_connection(public_schema_config)
-        connection.drop_database(db_config.database)
+        databases = connection.execute(<<~SQL)
+        SELECT datname FROM pg_database WHERE datistemplate = false AND datname LIKE '#{db_config.database}%'
+        SQL
+          .to_a
+
+        raise ActiveRecord::NoDatabaseError if databases.none?
+
+        databases = databases.filter_map { |res| res["datname"] if res.key?("datname") }
+
+        databases.each do |database|
+          connection.drop_database(database)
+        end
+
+        databases
       end
 
       def purge

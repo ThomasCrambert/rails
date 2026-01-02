@@ -207,8 +207,8 @@ module ActiveRecord
 
       def drop(configuration, *arguments)
         db_config = resolve_configuration(configuration)
-        database_adapter_for(db_config, *arguments).drop
-        $stdout.puts "Dropped database '#{db_config.database}'" if verbose?
+        dropped_databases = database_adapter_for(db_config, *arguments).drop
+        $stdout.puts "Dropped #{"database".pluralize(dropped_databases.count)} '#{dropped_databases.join(', ')}'" if verbose?
       rescue ActiveRecord::NoDatabaseError
         $stderr.puts "Database '#{db_config.database}' does not exist"
       rescue Exception => error

@@ -136,7 +136,10 @@ module ActiveRecord
 
   class PostgreSQLDBDropTest < ActiveRecord::TestCase
     def setup
-      @connection    = Class.new { def drop_database(*); end }.new
+      @connection    = Class.new do
+        def drop_database(*); end
+        def execute(*); end
+      end.new
       @configuration = {
         "adapter"  => "postgresql",
         "database" => "my-app-db"
@@ -172,18 +175,44 @@ module ActiveRecord
           :drop_database,
           ["my-app-db"]
         ) do
-          ActiveRecord::Tasks::DatabaseTasks.drop @configuration
-        end
+            @connection.stub(
+              :execute,
+              proc { [{'datname' => 'my-app-db'}] }
+            ) do
+                ActiveRecord::Tasks::DatabaseTasks.drop @configuration
+              end
+          end
       end
     end
 
     def test_when_database_dropped_successfully_outputs_info_to_stdout
       with_stubbed_connection_establish_connection do
-        ActiveRecord::Tasks::DatabaseTasks.drop @configuration
+        @connection.stub(
+          :execute,
+          proc { [{'datname' => 'my-app-db'}] }
+        ) do
 
-        assert_equal "Dropped database 'my-app-db'\n", $stdout.string
+            ActiveRecord::Tasks::DatabaseTasks.drop @configuration
+
+            assert_equal "Dropped database 'my-app-db'\n", $stdout.string
+          end
       end
     end
+
+    def test_when_multiple_databases_matches_same_prefix
+      ENV['TOTO'] = '1'
+      with_stubbed_connection_establish_connection do
+        @connection.stub(
+        :execute,
+        proc { [{'datname' => 'my-app-db'}, {'datname' => 'my-app-db_0'}, {'datname' => 'my-app-db_1'}] }
+      ) do
+
+        ActiveRecord::Tasks::DatabaseTasks.drop @configuration
+
+        assert_equal "Dropped databases 'my-app-db, my-app-db_0, my-app-db_1'\n", $stdout.string
+      end
+    end
+  end
 
     private
       def with_stubbed_connection_establish_connection(&block)
@@ -197,6 +226,7 @@ module ActiveRecord
     def setup
       @connection = Class.new do
         def create_database(*); end
+        def execute(*); end
         def drop_database(*); end
       end.new
       @configuration = {
@@ -209,7 +239,12 @@ module ActiveRecord
       with_stubbed_connection do
         ActiveRecord::Base.connection_handler.stub(:establish_connection, nil) do
           assert_called(ActiveRecord::Base.connection_handler, :clear_active_connections!) do
-            ActiveRecord::Tasks::DatabaseTasks.purge @configuration
+            @connection.stub(
+              :execute,
+              proc { [{'datname' => 'my-app-db'}] }
+            ) do
+                ActiveRecord::Tasks::DatabaseTasks.purge @configuration
+              end
           end
         end
       end
@@ -224,7 +259,12 @@ module ActiveRecord
 
       with_stubbed_connection do
         ActiveRecord::Base.stub(:establish_connection, mock) do
-          ActiveRecord::Tasks::DatabaseTasks.purge(db_config)
+            @connection.stub(
+              :execute,
+              proc { [{'datname' => 'my-app-db'}] }
+            ) do
+               ActiveRecord::Tasks::DatabaseTasks.purge(db_config)
+              end
         end
       end
 
@@ -235,7 +275,12 @@ module ActiveRecord
       with_stubbed_connection do
         ActiveRecord::Base.stub(:establish_connection, nil) do
           assert_called_with(@connection, :drop_database, ["my-app-db"]) do
-            ActiveRecord::Tasks::DatabaseTasks.purge @configuration
+            @connection.stub(
+              :execute,
+              proc { [{'datname' => 'my-app-db'}] }
+            ) do
+                ActiveRecord::Tasks::DatabaseTasks.purge @configuration
+              end
           end
         end
       end
@@ -249,8 +294,13 @@ module ActiveRecord
             :create_database,
             ["my-app-db", @configuration.symbolize_keys.merge(encoding: "utf8")]
           ) do
-            ActiveRecord::Tasks::DatabaseTasks.purge @configuration
-          end
+              @connection.stub(
+                :execute,
+                proc { [{'datname' => 'my-app-db'}] }
+              ) do
+                  ActiveRecord::Tasks::DatabaseTasks.purge @configuration
+                end
+            end
         end
       end
     end
@@ -264,7 +314,13 @@ module ActiveRecord
 
       with_stubbed_connection do
         ActiveRecord::Base.stub(:establish_connection, mock) do
-          ActiveRecord::Tasks::DatabaseTasks.purge(db_config)
+          @connection.stub(
+            :execute,
+            proc { [{'datname' => 'postgres'}] }
+          ) do
+              ActiveRecord::Tasks::DatabaseTasks.purge(db_config)
+            end
+
         end
       end
 
@@ -281,6 +337,7 @@ module ActiveRecord
     def setup
       @connection = Class.new do
         def create_database(*); end
+        def execute(*); end
         def encoding; end
       end.new
       @configuration = {
